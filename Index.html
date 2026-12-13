@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>ONE: THE OTHER SIDE — Stone VR Prototype</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#111914;color:#f2f4ed;font-family:system-ui,Arial,sans-serif}canvas{display:block;width:100%;height:100%;touch-action:none}#panel{position:fixed;z-index:2;left:16px;top:16px;max-width:min(440px,calc(100vw - 32px));padding:16px 18px;border:1px solid #718477;border-radius:16px;background:#101b16e8;backdrop-filter:blur(10px)}h1{font-size:clamp(20px,4vw,30px);letter-spacing:2px;margin:0 0 5px}.sub{color:#bdcbbd;font-size:12px;line-height:1.5}button{margin-top:12px;border:0;border-radius:11px;padding:12px 17px;background:#a87539;color:white;font-weight:800;font-size:14px;cursor:pointer}#hint{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 24px);padding:9px 13px;border-radius:10px;background:#101b16d9;color:#d5dfd5;font-size:12px;text-align:center}#status{color:#b7d6ad;font-weight:700}#vr-button{display:inline-block}a{color:#d6bd8e}
+</style>
+</head>
+<body>
+<div id="panel">
+  <h1>ONE: THE OTHER SIDE</h1>
+  <div class="sub">A fan-made Meta Quest 3 VR exploration prototype. Play as Stone and explore a quiet, strange place beyond the trees.</div>
+  <div class="sub" style="margin-top:8px"><b>VR controls</b><br>Left stick: smooth movement · Right trigger: aim teleport, release to move · Right stick: turn</div>
+  <div class="sub" style="margin-top:6px"><b>Desktop test</b><br>WASD: move · Mouse: look · Click: teleport</div>
+  <button id="enter">ENTER VR / START</button>
+  <div id="status" class="sub" style="margin-top:8px">Loading scene…</div>
+</div>
+<div id="hint">Find the old path. Look around and explore.</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const status = document.getElementById('status');
+const panel = document.getElementById('panel');
+const enter = document.getElementById('enter');
+const hint = document.getElementById('hint');
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9ba99a);
+scene.fog = new THREE.FogExp2(0x9ba99a, 0.012);
+const camera = new THREE.PerspectiveCamera(70, innerWidth/innerHeight, 0.1, 180);
+camera.position.set(0,1.65,7);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.7));
+renderer.setSize(innerWidth,innerHeight);
+renderer.xr.enabled = true;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xdce7df,0x48533f,1.6));
+const sun = new THREE.DirectionalLight(0xffe5c2,2.1);
+sun.position.set(-12,22,9);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+
+const mat=(color,roughness=1)=>new THREE.MeshStandardMaterial({color,roughness});
+const groundMat=mat(0x59664c), pathMat=mat(0x77715e), barkMat=mat(0x4b3d2d), leafMat=mat(0x304b36), leaf2=mat(0x405b3d), stoneMat=mat(0x777b78), stoneLight=mat(0x9a9c95), eyeMat=mat(0x171b19);
+function box(parent,geo,material,pos){const m=new THREE.Mesh(geo,material);m.position.set(...pos);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m}
+const floor=box(scene,new THREE.PlaneGeometry(180,180),groundMat,[0,-.12,0]);floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;
+
+// A winding, broad earth path.
+const pathPts=[new THREE.Vector3(0,-.08,18),new THREE.Vector3(0,-.08,8),new THREE.Vector3(2,-.08,-2),new THREE.Vector3(-1,-.08,-13),new THREE.Vector3(4,-.08,-26),new THREE.Vector3(2,-.08,-42)];
+const pathCurve=new THREE.CatmullRomCurve3(pathPts);
+const pathGeo=new THREE.TubeGeometry(pathCurve,100,3.2,8,false);
+const path=new THREE.Mesh(pathGeo,pathMat);path.rotation.x=0;path.position.y=-.02;path.receiveShadow=true;scene.add(path);
+
+// Forest trees, scattered stones, ferns and distant hills.
+let seed=1741;function rand(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296}
+for(let i=0;i<105;i++){
+ let z=rand()*105-52,x=(rand()<.5?-1:1)*(7+rand()*30);
+ let h=4+rand()*7,r=.25+rand()*.35;
+ const trunk=box(scene,new THREE.CylinderGeometry(r*.65,r,h,7),barkMat,[x,h/2-.1,z]);
+ const crown=box(scene,new THREE.ConeGeometry(1.8+rand()*1.7,4+rand()*3,7),rand()<.5?leafMat:leaf2,[x,h+1.1,z]);
+ crown.rotation.y=rand()*6;
+}
+for(let i=0;i<48;i++){
+ let x=(rand()-.5)*48,z=(rand()-.5)*90;
+ if(Math.abs(x)<5)continue;
+ let s=.25+rand()*.85;
+ let rock=box(scene,new THREE.DodecahedronGeometry(s,0),i%3?stoneMat:stoneLight,[x,s*.55,z]);
+ rock.rotation.set(rand()*2,rand()*3,rand()*2);
+}
+for(let i=0;i<28;i++){
+ let x=(rand()-.5)*15,z=-8-rand()*36;
+ for(let j=0;j<5;j++){
+  let a=j*1.256,s=.7+rand()*.5;
+  let fern=box(scene,new THREE.ConeGeometry(.14,s,5),leaf2,[x+Math.cos(a)*.35,.35,z+Math.sin(a)*.35]);
+  fern.rotation.z=Math.cos(a)*.65;fern.rotation.x=Math.sin(a)*.65;
+ }
+}
+
+// A small clearing landmark.
+const ring=new THREE.Mesh(new THREE.TorusGeometry(2.15,.12,8,40),mat(0x777e72));
+ring.position.set(2,2.2,-25);scene.add(ring);
+const post=box(scene,new THREE.CylinderGeometry(.12,.16,2.1,8),barkMat,[2,.95,-25]);
+const sign=box(scene,new THREE.BoxGeometry(2.3,.75,.13),mat(0x514838),[2,2.0,-25]);
+const signTextCanvas=document.createElement('canvas');signTextCanvas.width=512;signTextCanvas.height=160;
+const st=signTextCanvas.getContext('2d');st.fillStyle='#514838';st.fillRect(0,0,512,160);st.fillStyle='#e5dcc4';st.font='bold 48px sans-serif';st.textAlign='center';st.fillText('KEEP GOING',256,100);
+const signTex=new THREE.CanvasTexture(signTextCanvas);const signFront=new THREE.Mesh(new THREE.PlaneGeometry(2.2,.68),new THREE.MeshBasicMaterial({map:signTex}));signFront.position.set(2,2,.079);signFront.rotation.y=0;scene.add(signFront);
+
+// Stone: simple grey stone body with eyes and no mouth.
+const stoneGroup=new THREE.Group();
+const body=box(stoneGroup,new THREE.DodecahedronGeometry(.48,1),stoneMat,[0,.43,0]);body.scale.set(1.05,.92,.82);
+const eyeGeo=new THREE.SphereGeometry(.045,12,10);
+box(stoneGroup,eyeGeo,eyeMat,[-.16,.53,.38]);box(stoneGroup,eyeGeo,eyeMat,[.16,.53,.38]);
+stoneGroup.position.set(0,-.02,0);scene.add(stoneGroup);
+// In VR, Stone is represented by a small third-person character visible in front of the player.
+const avatar=new THREE.Group();avatar.add(stoneGroup);avatar.position.set(0,0,-1.25);camera.add(avatar);scene.add(camera);
+
+// Teleport aiming ray and destination marker.
+const rayLine=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3(0,0,-8)]),new THREE.LineBasicMaterial({color:0xd9e5bd}));
+rayLine.visible=false;scene.add(rayLine);
+const marker=new THREE.Mesh(new THREE.RingGeometry(.35,.48,32),new THREE.MeshBasicMaterial({color:0xb9d88b,side:THREE.DoubleSide}));
+marker.rotation.x=-Math.PI/2;marker.visible=false;scene.add(marker);
+const raycaster=new THREE.Raycaster();const down=new THREE.Vector3(0,-1,0);
+let teleportPoint=null,teleportValid=false,mouseDown=false,yaw=0,pitch=0;
+const keys={};
+function getGroundPoint(origin,direction){
+ if(direction.y>=-.08)return null;
+ const t=(-origin.y)/direction.y;if(t<0||t>35)return null;
+ const p=origin.clone().addScaledVector(direction,t);
+ if(Math.abs(p.x)>65||Math.abs(p.z)>65)return null;
+ return p;
+}
+function updateTeleportRay(controller){
+ const origin=new THREE.Vector3(),dir=new THREE.Vector3(0,0,-1);
+ controller.getWorldPosition(origin);dir.applyQuaternion(controller.getWorldQuaternion(new THREE.Quaternion())).normalize();
+ const point=getGroundPoint(origin,dir);
+ if(point){teleportPoint=point;teleportValid=true;marker.position.set(point.x,.015,point.z);marker.visible=true;
+ rayLine.geometry.dispose();rayLine.geometry=new THREE.BufferGeometry().setFromPoints([origin,point]);rayLine.visible=true;
+ }else{teleportValid=false;marker.visible=false;rayLine.visible=false}
+}
+function doTeleport(){if(teleportValid&&teleportPoint){const p=teleportPoint;const rig=renderer.xr.getReferenceSpace();const session=renderer.xr.getSession();if(session){const offset=new XRRigidTransform({x:-p.x,y:0,z:-p.z});session.requestReferenceSpace('local').then(ref=>session.updateRenderState({baseLayer:session.renderState.baseLayer})).catch(()=>{});}
+ // Move camera rig horizontally while keeping the headset's tracked height.
+ camera.position.x += p.x-camera.position.x;
+ camera.position.z += p.z-camera.position.z;
+ }marker.visible=false;rayLine.visible=false;teleportValid=false;}
+const controllers=[];
+for(let i=0;i<2;i++){
+ const ctl=renderer.xr.getController(i);scene.add(ctl);controllers.push(ctl);
+ ctl.addEventListener('selectstart',()=>{updateTeleportRay(ctl)});
+ ctl.addEventListener('selectend',()=>{updateTeleportRay(ctl);doTeleport()});
+}
+renderer.xr.addEventListener('sessionstart',()=>{panel.style.display='none';hint.textContent='Left stick: move · Right trigger: teleport · Right stick: turn';status.textContent='VR SESSION ACTIVE'});
+renderer.xr.addEventListener('sessionend',()=>{panel.style.display='block';status.textContent='VR session ended'});
+async function enterVR(){
+ try{
+  if(!navigator.xr){status.textContent='WebXR is not available here. Open this page in Meta Quest Browser over HTTPS.';return}
+  const supported=await navigator.xr.isSessionSupported('immersive-vr');
+  if(!supported){status.textContent='Immersive VR is not supported by this browser.';return}
+  const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor','hand-tracking']});
+  renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(session);
+ }catch(e){status.textContent='Could not start VR: '+e.message}
+}
+enter.onclick=enterVR;
+
+// Desktop fallback look/movement.
+renderer.domElement.addEventListener('click',e=>{
+ if(renderer.xr.isPresenting)return;
+ if(document.pointerLockElement!==renderer.domElement)renderer.domElement.requestPointerLock?.();
+ else{const origin=camera.position.clone();const dir=new THREE.Vector3(0,-1,-1).applyQuaternion(camera.quaternion).normalize();const p=getGroundPoint(origin,dir);if(p){camera.position.x=p.x;camera.position.z=p.z;}}
+});
+document.addEventListener('mousemove',e=>{if(document.pointerLockElement===renderer.domElement){yaw-=e.movementX*.002;pitch=Math.max(-1.2,Math.min(1.2,pitch-e.movementY*.002));camera.rotation.set(pitch,yaw,0,'YXZ')}});
+document.addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function animate(){
+ const dt=Math.min(renderer.getDelta?.()||.016,.04);
+ if(!renderer.xr.isPresenting){
+  const forward=(keys.w||keys.arrowup?1:0)-(keys.s||keys.arrowdown?1:0);
+  const side=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0);
+  const v=new THREE.Vector3(side,0,-forward).applyAxisAngle(new THREE.Vector3(0,1,0),yaw);
+  camera.position.addScaledVector(v,dt*4);
+ }else{
+  const session=renderer.xr.getSession();
+  if(session){
+   for(const source of session.inputSources){
+    if(!source.gamepad)continue;
+    const axes=source.gamepad.axes;
+    // Quest thumbsticks commonly expose axes 2/3, with a fallback to 0/1.
+    const x=Math.abs(axes[2]||0)>.08?axes[2]:(axes[0]||0);
+    const y=Math.abs(axes[3]||0)>.08?axes[3]:(axes[1]||0);
+    if(source.handedness==='left'){
+      const forward=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);forward.y=0;forward.normalize();
+      const right=new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion);right.y=0;right.normalize();
+      camera.position.addScaledVector(forward,-y*dt*3.0);
+      camera.position.addScaledVector(right,x*dt*3.0);
+    }else if(source.handedness==='right'&&Math.abs(x)>.15){
+      camera.rotation.y-=x*dt*1.8;
+    }
+   }
+  }
+ }
+ renderer.render(scene,camera);
+}
+renderer.setAnimationLoop(animate);
+function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+addEventListener('resize',resize);
+status.textContent='Ready. Open on Quest 3 using Meta Quest Browser and a secure HTTPS page to enter VR.';
+</script>
+</body>
+</html>
